@@ -1,0 +1,713 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#06070a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<title>THE FLOOR IS ALIVE</title>
+<style>
+  :root{ --bg:#06070a; --ink:#d8dde6; --dim:#6a7382; --red:#e24545; --gold:#f3c85a; --green:#5cdc8a; --cyan:#6ed6e8; }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body{ margin:0; position:fixed; inset:0; background:var(--bg); color:var(--ink);
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; overflow:hidden;
+    overscroll-behavior:none; touch-action:manipulation;
+    -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+  #app{ height:100%; display:flex; flex-direction:column; align-items:center;
+    justify-content:space-between; padding:calc(6px + env(safe-area-inset-top)) 10px calc(8px + env(safe-area-inset-bottom)); gap:6px; }
+  @media (orientation:landscape) and (max-height:520px){
+    #app{ flex-direction:row; align-items:center; justify-content:center; gap:12px; padding:6px calc(8px + env(safe-area-inset-right)) 6px calc(8px + env(safe-area-inset-left)); }
+    #hud{ width:min(34vw,260px); max-width:none; }
+    #stage{ width:min(62vh,94vw); max-height:94vh; flex:none; }
+    #controls{ width:min(34vw,260px); max-width:none; flex-direction:column; gap:10px; }
+    #hintBox{ max-width:none; text-align:center; }
+    #dpad{ grid-template-columns:repeat(3,46px); grid-template-rows:repeat(3,38px); }
+  }
+  @media (max-width:350px){
+    #dpad{ grid-template-columns:repeat(3,48px); grid-template-rows:repeat(3,42px); }
+    #hintBox{ display:none; }
+  }
+  #hud{ width:100%; max-width:460px; display:flex; flex-direction:column; gap:5px; }
+  .row{ display:flex; align-items:center; justify-content:space-between; gap:6px; }
+  .stat{ font-size:11px; letter-spacing:.08em; color:var(--dim); white-space:nowrap; }
+  .stat b{ color:var(--ink); font-weight:700; }
+  .stat.gold b{ color:var(--gold); } .stat.red b{ color:var(--red); }
+  #barWrap{ height:4px; background:#1a1e26; border-radius:3px; overflow:hidden; }
+  #bar{ height:100%; width:0%; background:linear-gradient(90deg,#8b2f2f,#e24545); transition:width .12s; }
+  #badge{ font-size:10px; letter-spacing:.14em; padding:3px 7px; border:1px solid #2a303c;
+    border-radius:3px; color:var(--cyan); background:#0d1218; }
+  .mini{ font-size:10px; padding:4px 7px; border:1px solid #2a303c; background:#0e1219;
+    color:var(--dim); border-radius:3px; cursor:pointer; letter-spacing:.06em; }
+  #stage{ position:relative; width:min(94vw,440px); aspect-ratio:1; max-height:56vh;
+    border:1px solid #222834; background:#040507; box-shadow:0 0 40px #000 inset; }
+  canvas{ width:100%; height:100%; display:block; image-rendering:auto; touch-action:none; }
+  #scan{ position:absolute; inset:0; pointer-events:none;
+    background:repeating-linear-gradient(0deg,rgba(0,0,0,.13) 0 1px,transparent 1px 3px); }
+  #vig{ position:absolute; inset:0; pointer-events:none;
+    background:radial-gradient(circle at 50% 50%,transparent 45%,rgba(0,0,0,.68) 100%); }
+  #toast{ position:absolute; left:0; right:0; bottom:8px; text-align:center; pointer-events:none;
+    font-size:11px; letter-spacing:.09em; color:#f0e6d2; text-shadow:0 1px 6px #000; padding:0 10px; }
+  #overlay{ position:absolute; inset:0; display:flex; flex-direction:column; align-items:center;
+    justify-content:center; text-align:center; padding:18px; background:rgba(4,5,8,.93); gap:10px; }
+  #overlay.hide{ display:none; }
+  h1{ margin:0; font-size:clamp(20px,6vw,29px); letter-spacing:.14em; color:#f2eee6;
+    text-shadow:0 0 18px rgba(226,69,69,.45); }
+  .sub{ font-size:10px; letter-spacing:.22em; color:var(--red); }
+  #ovBody{ font-size:11px; line-height:1.65; color:#a8b0bd; max-width:330px; }
+  #ovBody p{ margin:5px 0; }
+  #ovBody em{ color:var(--gold); font-style:normal; }
+  #ovBody .twist{ color:#e7e1d4; letter-spacing:.1em; }
+  button.big{ margin-top:6px; padding:11px 22px; font-family:inherit; font-size:12px;
+    letter-spacing:.16em; color:#0b0c10; background:#e8e2d5; border:0; border-radius:3px;
+    font-weight:700; cursor:pointer; }
+  button.big:active{ background:#c9c2b4; }
+  #controls{ width:100%; max-width:460px; display:flex; align-items:center; justify-content:space-between; }
+  #hintBox{ font-size:9px; line-height:1.55; color:var(--dim); max-width:150px; letter-spacing:.04em; }
+  #dpad{ display:grid; grid-template-columns:repeat(3,56px); grid-template-rows:repeat(3,46px); gap:3px; }
+  .pad{ background:#12161e; border:1px solid #2c3340; border-radius:6px; color:#b8c0cc;
+    font-size:18px; display:flex; align-items:center; justify-content:center;
+    touch-action:none; user-select:none; cursor:pointer; }
+  .pad:active,.pad.on{ background:#29303d; color:#fff; border-color:#6ed6e8; }
+  .pad.sp{ background:transparent; border:0; }
+  #stillWrap{ width:76px; text-align:center; }
+  #stillBar{ height:5px; background:#1a1e26; border-radius:3px; overflow:hidden; margin:5px 0; }
+  #stillFill{ height:100%; width:0%; background:var(--green); }
+  #stillLabel{ font-size:9px; letter-spacing:.12em; color:var(--dim); }
+  .flash{ animation:flick .45s steps(3); }
+  @keyframes flick{ 0%{opacity:1} 25%{opacity:.35} 50%{opacity:1} 75%{opacity:.5} 100%{opacity:1} }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="hud">
+    <div class="row">
+      <span class="stat gold">KEYS <b id="keys">0/5</b></span>
+      <span class="stat red">SUNRISE <b id="sun">3:30</b></span>
+      <span class="stat">SHIFT <b id="shift">0:45</b></span>
+    </div>
+    <div class="row">
+      <span id="badge">MIDNIGHT · MAIN MALL</span>
+      <div class="row" style="gap:4px">
+        <span class="stat" id="seenTxt">SEEN</span>
+        <button class="mini" id="fs">FULL</button>
+        <button class="mini" id="mute">SOUND ON</button>
+      </div>
+    </div>
+    <div id="barWrap"><div id="bar"></div></div>
+  </div>
+
+  <div id="stage">
+    <canvas id="c" width="510" height="510"></canvas>
+    <div id="scan"></div><div id="vig"></div>
+    <div id="toast"></div>
+    <div id="overlay">
+      <div class="sub">ABANDONED MALL · 00:00</div>
+      <h1>THE FLOOR<br>IS ALIVE</h1>
+      <div id="ovBody"></div>
+      <button class="big" id="startBtn">ENTER THE MALL</button>
+    </div>
+  </div>
+
+  <div id="controls">
+    <div id="hintBox">TILES HUNT MOVEMENT.<br>FRIENDS HUNT STILLNESS.</div>
+    <div id="dpad">
+      <div class="sp"></div><div class="pad" data-d="up">▲</div><div class="sp"></div>
+      <div class="pad" data-d="left">◀</div>
+      <div id="stillWrap"><div id="stillLabel">STILL</div><div id="stillBar"><div id="stillFill"></div></div><div id="stillLabel" style="font-size:8px">BREATHE</div></div>
+      <div class="pad" data-d="right">▶</div>
+      <div class="sp"></div><div class="pad" data-d="down">▼</div><div class="sp"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+'use strict';
+
+const N=17, TS=30, W=N*TS;
+const cv=document.getElementById('c'), ctx=cv.getContext('2d');
+const $=id=>document.getElementById(id);
+const overlay=$('overlay'), ovBody=$('ovBody'), startBtn=$('startBtn'), toastEl=$('toast');
+const keysEl=$('keys'), sunEl=$('sun'), shiftEl=$('shift'), badgeEl=$('badge');
+const barEl=$('bar'), seenTxt=$('seenTxt'), stillFill=$('stillFill');
+
+const STORE_NAMES=['SPORTZ','FOOD COURT','CINEMA 4','PHARMACY','SHOE PALACE','GIFT WORLD',
+  'ARCADE 88','OPTICS','THE GALLERIA','UNISEX','CELL STOP','PRETZEL CO','TOY BOX','BOOK Nook'];
+const SURV_NAMES=['MAYA','DEVON','LUIS','KAI','RUTH','SAM','NOAH','ELLIS'];
+const REAL_LINES=['don\'t move when the eyes are open','the tiles only hear footsteps',
+  'elevators never go where they say','check if i stop when you stop',
+  'five keys. one door. no sunrise','stay away from the red tiles'];
+const FAKE_LINES=['...follow me...','...i am real...','...come closer...','...i am not it...','...see you again...'];
+const DIMENSIONS=[
+  {name:'MIRROR MALL', tint:'rgba(80,210,235,.10)', desc:'THE EYES OPEN FASTER'},
+  {name:'RED HOUR', tint:'rgba(225,55,55,.12)', desc:'THE TILES MOVE TWICE'},
+  {name:'THE QUIET FLOOR', tint:'rgba(120,150,220,.11)', desc:'EVERYTHING HOLDS ITS BREATH'}
+];
+
+function memGet(k){
+  try{ if(window.FloorStore) return window.FloorStore.get(k)||null; }catch(e){}
+  try{ return localStorage.getItem(k); }catch(e){ return null; }
+}
+function memSet(k,v){
+  try{ if(window.FloorStore){ window.FloorStore.put(k,v); return; } }catch(e){}
+  try{ localStorage.setItem(k,v); }catch(e){}
+}
+let mem={runs:0,lastCause:'',lastX:1,lastY:1,bestKeys:0};
+try{ const s=memGet('floorAliveMem'); if(s) mem=Object.assign(mem,JSON.parse(s)); }catch(e){}
+function saveMem(){ memSet('floorAliveMem',JSON.stringify(mem)); }
+
+let mode='title', grid=[], storeTags={}, player={}, keys=[], chasers=[], eyes=[], survs=[],
+    elevators=[], exit={}, stained=null, t=0, sunrise=210, shift=45, lightT=24,
+    blackout=0, lightWarn=0, dim=null, dimT=0, elevCd=0, seen=0, shake=0,
+    warned=false, moveCd=0, heldDir=null, toastT=0, mute=false, AC=null, firstMove=false;
+
+function rnd(a,b){ return a+Math.floor(Math.random()*(b-a+1)); }
+function pick(a){ return a[Math.floor(Math.random()*a.length)]; }
+function key(x,y){ return x+','+y; }
+function dist(a,b,c,d){ return Math.abs(a-c)+Math.abs(b-d); }
+function isFloor(x,y){ return x>=0&&y>=0&&x<N&&y<N&&grid[y][x]===0; }
+
+function tone(f,d,type,vol){
+  if(mute) return;
+  try{
+    AC=AC||new (window.AudioContext||window.webkitAudioContext)();
+    if(AC.state==='suspended') AC.resume();
+    const o=AC.createOscillator(), g=AC.createGain();
+    o.type=type||'sine'; o.frequency.setValueAtTime(f,AC.currentTime);
+    g.gain.setValueAtTime(vol||.05,AC.currentTime);
+    g.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+d);
+    o.connect(g); g.connect(AC.destination); o.start(); o.stop(AC.currentTime+d);
+  }catch(e){}
+}
+function vib(p){ try{ if(navigator.vibrate) navigator.vibrate(p); }catch(e){} }
+function sfx(kind){
+  if(kind==='key'){ tone(660,.12,'triangle',.06); setTimeout(()=>tone(990,.18,'triangle',.05),90); vib(15); }
+  if(kind==='eye'){ tone(210,.35,'sawtooth',.025); vib(25); }
+  if(kind==='die'){ tone(110,.6,'sawtooth',.07); setTimeout(()=>tone(65,.7,'sawtooth',.06),140); vib([90,50,200]); }
+  if(kind==='shift'){ tone(58,.8,'sawtooth',.05); vib([40,40,60]); }
+  if(kind==='lift'){ tone(320,.12,'square',.03); setTimeout(()=>tone(160,.3,'square',.03),120); vib(20); }
+  if(kind==='light'){ tone(90,.18,'square',.02); vib(35); }
+  if(kind==='win'){ tone(440,.2,'sine',.05); setTimeout(()=>tone(660,.3,'sine',.05),180); setTimeout(()=>tone(880,.5,'sine',.05),360); vib([30,40,30,40,90]); }
+}
+let wakeLock=null;
+async function wake(){
+  try{ if(!document.hidden&&navigator.wakeLock&&!wakeLock)
+    wakeLock=await navigator.wakeLock.request('screen'); }catch(e){}
+}
+function unwake(){ try{ if(wakeLock){ wakeLock.release(); wakeLock=null; } }catch(e){} }
+function goFull(){
+  try{ const el=document.documentElement;
+    if(!document.fullscreenElement&&el.requestFullscreen) el.requestFullscreen(); }catch(e){}
+}
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){ unwake(); heldDir=null; }
+  else if(mode==='play') wake();
+});
+function toast(msg,sec){ toastEl.textContent=msg; toastT=sec||3; }
+
+function bfs(sx,sy,tx,ty){
+  if(!isFloor(tx,ty)) return null;
+  const q=[[sx,sy]], prev={}; prev[key(sx,sy)]=null;
+  const dirs=[[1,0],[-1,0],[0,1],[0,-1]];
+  while(q.length){
+    const [x,y]=q.shift();
+    if(x===tx&&y===ty){
+      let cur=key(x,y), path=[];
+      while(prev[cur]!==null){ const [px,py]=cur.split(',').map(Number); path.push([px,py]); cur=prev[cur]; }
+      return path.reverse();
+    }
+    for(const [dx,dy] of dirs){
+      const nx=x+dx, ny=y+dy, k=key(nx,ny);
+      if(isFloor(nx,ny)&&!(k in prev)){ prev[k]=key(x,y); q.push([nx,ny]); }
+    }
+  }
+  return null;
+}
+function floorCells(){ const out=[]; for(let y=0;y<N;y++)for(let x=0;x<N;x++) if(grid[y][x]===0) out.push([x,y]); return out; }
+function freeCells(avoid,minD){
+  const out=[];
+  for(const [x,y] of floorCells()){
+    if(avoid.some(([ax,ay,d])=>dist(x,y,ax,ay)<d)) continue;
+    out.push([x,y]);
+  }
+  return out;
+}
+
+function buildMap(px,py){
+  grid=Array.from({length:N},()=>Array(N).fill(1));
+  const stack=[[1,1]]; grid[1][1]=0;
+  const dirs=[[2,0],[-2,0],[0,2],[0,-2]];
+  while(stack.length){
+    const [x,y]=stack[stack.length-1], opts=[];
+    for(const [dx,dy] of dirs){
+      const nx=x+dx, ny=y+dy;
+      if(nx>0&&ny>0&&nx<N-1&&ny<N-1&&grid[ny][nx]===1) opts.push([dx,dy,nx,ny]);
+    }
+    if(!opts.length){ stack.pop(); continue; }
+    const [dx,dy,nx,ny]=pick(opts);
+    grid[y+dy/2][x+dx/2]=0; grid[ny][nx]=0; stack.push([nx,ny]);
+  }
+  for(let y=1;y<N-1;y++)for(let x=1;x<N-1;x++){
+    if(grid[y][x]===1&&Math.random()<.17){
+      const h=isFloor(x-1,y)&&isFloor(x+1,y), v=isFloor(x,y-1)&&isFloor(x,y+1);
+      if(h||v) grid[y][x]=0;
+    }
+  }
+  // Force player's tile and connect it to the main maze
+  if(px!==undefined&&py!==undefined){
+    grid[py][px]=0;
+    const p=bfs(1,1,px,py);
+    if(!p){ for(let x=1;x<=px;x++) grid[py][x]=0; for(let y=1;y<=py;y++) grid[y][px]=0; }
+  }
+  storeTags={};
+  const pool=STORE_NAMES.slice();
+  for(let y=1;y<N-1;y++)for(let x=1;x<N-1;x++){
+    if(grid[y][x]===1&&Math.random()<.14&&(isFloor(x-1,y)||isFloor(x+1,y)||isFloor(x,y-1)||isFloor(x,y+1))){
+      storeTags[key(x,y)]=pool.length?pool.splice(rnd(0,pool.length-1),1)[0]:'CLOSED';
+    }
+  }
+  if(mem.runs>0){
+    const wallKeys=Object.keys(storeTags);
+    if(wallKeys.length) storeTags[pick(wallKeys)]='RUN '+mem.runs+' IS GONE';
+  }
+}
+
+function placeEntities(keepKeys){
+  const cells=floorCells();
+  const start=player&&mode==='play'?[player.x,player.y]:[1,1];
+  // Exit: farthest cell from start
+  let far=[1,1], fd=-1;
+  for(const [x,y] of cells){ const d=dist(x,y,start[0],start[1]); if(d>fd){ fd=d; far=[x,y]; } }
+  exit={x:far[0],y:far[1]};
+  const others=freeCells([[start[0],start[1],4],[far[0],far[1],2]]);
+  const sh=others.slice().sort(()=>Math.random()-.5);
+  elevators=[sh[0],sh[1]||sh[0]];
+  // Keys: spread out
+  keys=[];
+  if(keepKeys!==undefined){
+    const got=keepKeys, spots=freeCells([[start[0],start[1],2],[far[0],far[1],1]]).sort(()=>Math.random()-.5);
+    for(let i=0;i<5-got;i++){
+      let best=spots.find(([x,y])=>keys.every(([kx,ky])=>dist(x,y,kx,ky)>=3));
+      if(!best) best=spots.find(([x,y])=>!keys.some(([kx,ky])=>kx===x&&ky===y));
+      if(best) keys.push(best);
+    }
+  } else {
+    const spots=freeCells([[start[0],start[1],3],[far[0],far[1],1]]).sort(()=>Math.random()-.5);
+    for(const s of spots){
+      if(keys.length>=5) break;
+      if(keys.every(([kx,ky])=>dist(s[0],s[1],kx,ky)>=3)) keys.push(s);
+    }
+    while(keys.length<5){ const s=pick(cells); if(!keys.some(([kx,ky])=>kx===s[0]&&ky===s[1])) keys.push(s); }
+  }
+  chasers=[]; eyes=[];
+  const sp=freeCells([[start[0],start[1],5]]).sort(()=>Math.random()-.5);
+  for(let i=0;i<2;i++) if(sp[i]) chasers.push({x:sp[i][0],y:sp[i][1],sleep:0});
+  // Survivors
+  const names=SURV_NAMES.slice().sort(()=>Math.random()-.5).slice(0,3);
+  const fakeIdx=rnd(0,2);
+  const ns=freeCells([[start[0],start[1],3],[far[0],far[1],2]]).sort(()=>Math.random()-.5);
+  survs=names.map((n,i)=>({x:ns[i][0],y:ns[i][1],name:n,fake:i===fakeIdx,
+    moveT:1+Math.random(), speakT:2+i*2, line:'', lineT:0, tagDelay:0}));
+}
+
+function startGame(){
+  mem.runs++; saveMem();
+  mode='play'; t=0; sunrise=210; shift=45; lightT=24; blackout=0; lightWarn=0;
+  dim=null; dimT=0; elevCd=0; seen=0; shake=0; warned=false; firstMove=false;
+  gotKeys=0; stained=null;
+  player={x:1,y:1,rx:1,ry:1,dir:0,still:0,moves:0};
+  buildMap(1,1); placeEntities();
+  stained = mem.runs>1&&mem.lastCause ? {x:mem.lastX,y:mem.lastY,cause:mem.lastCause} : null;
+  overlay.classList.add('hide');
+  toast('FIND 5 KEYS · REACH THE EXIT BEFORE SUNRISE',4);
+  tone(72,.7,'sine',.04);
+  goFull(); wake();
+}
+let gotKeys=0;
+
+function rearrange(){
+  const px=player.x, py=player.y;
+  buildMap(px,py); placeEntities(gotKeys);
+  eyes=[]; shift=45; warned=false; shake=1; sfx('shift');
+  toast('THE MALL REARRANGED ITSELF · TRUST NOBODY',3.5);
+}
+function triggerLight(){
+  blackout=7.5; lightWarn=0; lightT=24+Math.random()*8; sfx('light');
+  cv.classList.remove('flash');
+  toast('THE LIGHTS WENT OUT',2);
+}
+function endDim(){
+  dim=null; badgeEl.textContent='MIDNIGHT · MAIN MALL';
+  toast('THE ELEVATOR SPITS YOU BACK OUT',2.5);
+}
+function enterElevator(){
+  if(elevCd>0) return;
+  elevCd=4;
+  const dest=elevators.find(([x,y])=>x!==player.x||y!==player.y)||elevators[0];
+  player.x=dest[0]; player.y=dest[1]; player.rx=dest[0]; player.ry=dest[1];
+  dim=pick(DIMENSIONS); dimT=24; sfx('lift'); shake=.35;
+  badgeEl.textContent='DIMENSION · '+dim.name;
+  toast(dim.name+' — '+dim.desc,3.5);
+  chasers=[];
+}
+function spawnChaser(nx,ny){
+  if(chasers.length>=4) return;
+  const c=floorCells().filter(([x,y])=>dist(x,y,nx,ny)>=2&&dist(x,y,player.x,player.y)>=3);
+  if(c.length){ const p=pick(c); chasers.push({x:p[0],y:p[1],sleep:0}); }
+}
+function die(cause){
+  if(mode!=='play') return;
+  mode='dead'; sfx('die'); shake=1; unwake(); heldDir=null;
+  mem.lastCause=cause; mem.lastX=player.x; mem.lastY=player.y;
+  mem.bestKeys=Math.max(mem.bestKeys,gotKeys); saveMem();
+  ovBody.innerHTML='<p style="color:#e24545;letter-spacing:.14em">'+cause+'</p>'+
+    '<p>KEYS HELD: '+gotKeys+'/5 · RUN #'+mem.runs+'</p>'+
+    '<p><em>THE MALL REMEMBERS WHERE YOU FELL.</em></p>'+
+    (mem.runs>1?'<p style="font-size:10px;color:#6a7382">PAST DEATH: '+mem.lastCause+'</p>':'');
+  startBtn.textContent='WAKE UP AGAIN';
+  overlay.classList.remove('hide');
+}
+function win(){
+  mode='ending'; sfx('win'); unwake(); heldDir=null;
+  mem.bestKeys=5; mem.lastCause=''; saveMem();
+  ovBody.innerHTML='<p class="twist">THE EMERGENCY EXIT OPENS.</p>'+
+    '<p class="twist">COLD AIR. STREETLIGHTS. FRESH AIR.</p>'+
+    '<p class="twist">YOU TAKE ONE STEP OUTSIDE...</p>'+
+    '<p style="color:#e24545;letter-spacing:.2em;margin-top:12px">...</p>'+
+    '<p class="twist">THE FOOD COURT. 00:00.</p>'+
+    '<p><em>YOU NEVER LEFT. AND THE MALL REMEMBERS EVERYTHING YOU DID.</em></p>'+
+    '<p style="font-size:10px;color:#6a7382">RUN #'+mem.runs+' · THE TILES KNOW YOUR NAME</p>';
+  startBtn.textContent='BEGIN AGAIN';
+  overlay.classList.remove('hide');
+}
+
+const DIRS={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
+function tryMove(d){
+  const [dx,dy]=DIRS[d]; if(!dx&&!dy) return;
+  const nx=player.x+dx, ny=player.y+dy;
+  if(!isFloor(nx,ny)) return;
+  player.dir=d==='up'?0:d==='right'?1:d==='down'?2:3;
+  player.x=nx; player.y=ny; player.still=0; player.moves++;
+  moveCd=.135;
+  // Eyes detect movement
+  let spotted=false;
+  for(const e of eyes) if(e.open>0&&dist(nx,ny,e.x,e.y)<=2) spotted=true;
+  if(spotted){ seen+=dim&&dim.name==='MIRROR MALL'?34:24; sfx('eye'); }
+  // Chasers step toward you
+  const steps=(dim&&dim.name==='RED HOUR')?2:1;
+  for(let s=0;s<steps;s++) for(const c of chasers){
+    if(c.sleep>0) continue;
+    const p=bfs(c.x,c.y,player.x,player.y);
+    if(p&&p.length){ c.x=p[0][0]; c.y=p[0][1]; }
+  }
+  // Check collisions
+  for(const c of chasers) if(c.x===player.x&&c.y===player.y){ die('A TILE OPENED UNDER YOU'); return; }
+  if(dist(nx,ny,exit.x,exit.y)===0){
+    if(gotKeys>=5){ win(); return; }
+    toast('THE EXIT IS LOCKED · '+ (5-gotKeys) +' KEYS LEFT',2);
+  }
+  for(let i=keys.length-1;i>=0;i--){
+    if(keys[i][0]===nx&&keys[i][1]===ny){
+      keys.splice(i,1); gotKeys++; sfx('key');
+      toast(gotKeys>=5?'ALL 5 KEYS · GET TO THE EMERGENCY EXIT':'KEY '+gotKeys+'/5 FOUND',2.5);
+    }
+  }
+  for(const [ex,ey] of elevators) if(ex===nx&&ey===ny&&elevCd<=0){ enterElevator(); return; }
+}
+
+function update(dt){
+  if(toastT>0){ toastT-=dt; if(toastT<=0) toastEl.textContent=''; }
+  if(shake>0) shake=Math.max(0,shake-dt*2);
+  if(mode!=='play') return;
+  t+=dt; sunrise-=dt; shift-=dt; elevCd=Math.max(0,elevCd-dt);
+  if(moveCd>0) moveCd-=dt;
+  if(sunrise<=0){ die('SUNRISE CAME · YOU WERE STILL INSIDE'); return; }
+  if(shift<=3&&!warned){ warned=true; toast('THE FLOOR IS SLIDING...',2.8); sfx('shift'); }
+  if(shift<=0){ rearrange(); return; }
+
+  if(blackout>0){
+    blackout-=dt;
+    if(blackout<=0){ lightT=24+Math.random()*8; toast('THE LIGHTS STUTTER BACK ON',2); }
+  } else {
+    lightT-=dt;
+    if(lightT<=1.6&&lightWarn===0){ lightWarn=1; cv.classList.add('flash'); }
+    if(lightT<=0){ cv.classList.remove('flash'); triggerLight(); }
+  }
+  if(dim){ dimT-=dt; if(dimT<=0) endDim(); }
+
+  if(heldDir&&moveCd<=0) tryMove(heldDir);
+  player.rx+=(player.x-player.rx)*Math.min(1,dt*16);
+  player.ry+=(player.y-player.ry)*Math.min(1,dt*16);
+  player.still+=dt;
+  stillFill.style.width=Math.min(100,player.still/4*100)+'%';
+
+  if(player.still>2.4){ seen=Math.max(0,seen-dt*16); }
+  else seen=Math.max(0,seen-dt*2);
+  if(seen>=100){
+    seen=42; spawnChaser(player.x,player.y);
+    toast('THE EYES SCREAMED · SOMETHING WOKE UP',2.5); sfx('die');
+  }
+  for(const c of chasers){
+    if(player.still>2.4){ c.sleep+=dt*2; if(c.sleep>3.2) c.sleep=99; }
+    else c.sleep=0;
+  }
+  if(player.still>5.6&&chasers.length){
+    chasers=[]; toast('THE TILES SANK BACK INTO THE FLOOR',2);
+  }
+
+  // Eyes open/close near player
+  const eyeRate=(dim&&dim.name==='MIRROR MALL')?4.5:7;
+  if(Math.random()<dt/eyeRate&&eyes.length<4){
+    const opts=floorCells().filter(([x,y])=>dist(x,y,player.x,player.y)>=2&&dist(x,y,player.x,player.y)<=5);
+    if(opts.length){ const p=pick(opts); eyes.push({x:p[0],y:p[1],open:0,life:5.5}); sfx('eye'); }
+  }
+  for(let i=eyes.length-1;i>=0;i--){
+    const e=eyes[i]; e.life-=dt; e.open=Math.min(1,e.open+dt*2.5);
+    if(e.life<=0) eyes.splice(i,1);
+  }
+  if(blackout>0&&eyes.length<3){
+    const opts=floorCells().filter(([x,y])=>dist(x,y,player.x,player.y)>=2&&dist(x,y,player.x,player.y)<=4);
+    if(opts.length&&Math.random()<dt*1.2){ const p=pick(opts); eyes.push({x:p[0],y:p[1],open:1,life:4}); }
+  }
+
+  // Survivors: real ones stop when you stop. The fake keeps coming.
+  for(const s of survs){
+    s.moveT-=dt; s.speakT-=dt;
+    if(s.lineT>0) s.lineT-=dt;
+    if(s.speakT<=0){
+      s.speakT=5+Math.random()*5;
+      s.line=s.fake?pick(FAKE_LINES):pick(REAL_LINES); s.lineT=2.8;
+      if(s.fake) tone(180+Math.random()*40,.12,'square',.012);
+    }
+    if(s.fake&&blackout>0) s.moveT-=dt*.6;
+    if(s.moveT<=0){
+      s.moveT=s.fake?0.85:1.15+Math.random()*.5;
+      let p=null;
+      if(s.fake) p=bfs(s.x,s.y,player.x,player.y);
+      if(!p||p.length<=1){
+        const opts=[[1,0],[-1,0],[0,1],[0,-1]].map(([dx,dy])=>[s.x+dx,s.y+dy]).filter(([x,y])=>isFloor(x,y));
+        if(opts.length) p=[pick(opts)];
+      }
+      if(p&&p.length){
+        const [nx,ny]=p[0];
+        if(s.fake&&nx===player.x&&ny===player.y){
+          die('IT WAS WEARING YOUR FRIEND\'S FACE: '+s.name); return;
+        }
+        if(!(nx===player.x&&ny===player.y)){ s.x=nx; s.y=ny; }
+      }
+    }
+    if(dist(s.x,s.y,player.x,player.y)<=1){
+      if(s.fake){ die('IT WAS WEARING YOUR FRIEND\'S FACE: '+s.name); return; }
+      if(s.lineT<=0){ s.line=s.name+': i\'m real. see? i stop when you stop.'; s.lineT=2.5; }
+    }
+  }
+
+  // HUD
+  keysEl.textContent=gotKeys+'/5';
+  const m=Math.max(0,Math.ceil(sunrise)), sm=Math.max(0,Math.ceil(shift));
+  sunEl.textContent=Math.floor(m/60)+':'+String(m%60).padStart(2,'0');
+  shiftEl.textContent=Math.floor(sm/60)+':'+String(sm%60).padStart(2,'0');
+  barEl.style.width=Math.min(100,seen)+'%';
+  seenTxt.textContent=seen>60?'SEEN!':seen>25?'WATCHED':'SEEN';
+  seenTxt.style.color=seen>60?'#e24545':'#6a7382';
+  if(!dim) badgeEl.textContent=blackout>0?'BLACKOUT · LISTEN':
+    player.still>2.4?'STILLNESS · THEY CAN\'T SEE YOU':'MIDNIGHT · MAIN MALL';
+  else badgeEl.textContent='DIMENSION · '+dim.name+(blackout>0?' · BLACKOUT':'');
+}
+
+function draw(){
+  ctx.save();
+  if(shake>0) ctx.translate((Math.random()-.5)*shake*10,(Math.random()-.5)*shake*10);
+  ctx.fillStyle='#050609'; ctx.fillRect(-10,-10,W+20,W+20);
+
+  const px=player.rx*TS+TS/2, py=player.ry*TS+TS/2;
+  const radius=blackout>0?2.05:5.2;
+
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+    const d=Math.hypot(x+0.5-player.rx,y+0.5-player.ry);
+    const vis=d<radius?1:d<radius+2?.32:.09;
+    if(grid[y][x]===1){
+      ctx.fillStyle='#151922'; ctx.fillRect(x*TS,y*TS,TS,TS);
+      ctx.fillStyle='#232a37'; ctx.fillRect(x*TS+2,y*TS+2,TS-4,2);
+      const tag=storeTags[key(x,y)];
+      if(tag&&vis>.2){
+        ctx.globalAlpha=vis*.75; ctx.fillStyle='#7a879b';
+        ctx.font='bold 7px monospace'; ctx.textAlign='center';
+        ctx.fillText(tag.slice(0,7),x*TS+TS/2,y*TS+TS/2+3);
+        ctx.globalAlpha=1;
+      }
+    } else {
+      ctx.fillStyle='#101319'; ctx.fillRect(x*TS,y*TS,TS,TS);
+      ctx.strokeStyle='rgba(255,255,255,.045)'; ctx.strokeRect(x*TS+.5,y*TS+.5,TS-1,TS-1);
+      if(Math.random()<.012&&vis>.3){
+        ctx.fillStyle='rgba(255,255,255,.04)'; ctx.fillRect(x*TS+4,y*TS+4,TS-8,TS-8);
+      }
+    }
+    if(vis<1){ ctx.fillStyle='rgba(0,0,0,'+(1-vis)+')'; ctx.fillRect(x*TS,y*TS,TS,TS); }
+  }
+
+  // Stain from previous run
+  if(stained){
+    const sx=stained.x*TS, sy=stained.y*TS;
+    ctx.fillStyle='rgba(140,20,25,.42)'; ctx.beginPath();
+    ctx.ellipse(sx+TS/2,sy+TS/2,11,8,.3,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='rgba(226,69,69,.65)'; ctx.font='7px monospace'; ctx.textAlign='center';
+    ctx.fillText('AGAIN',sx+TS/2,sy+TS/2+2);
+  }
+
+  // Elevators
+  for(const [ex,ey] of elevators){
+    ctx.fillStyle='#1d2b36'; ctx.fillRect(ex*TS+3,ey*TS+3,TS-6,TS-6);
+    ctx.strokeStyle='#6ed6e8'; ctx.lineWidth=1.5; ctx.strokeRect(ex*TS+3.5,ey*TS+3.5,TS-7,TS-7);
+    ctx.fillStyle='#6ed6e8'; ctx.font='bold 8px monospace'; ctx.textAlign='center';
+    ctx.fillText('E',ex*TS+TS/2,ey*TS+TS/2+3);
+  }
+
+  // Exit
+  ctx.fillStyle=gotKeys>=5?'rgba(92,220,138,.22)':'rgba(226,69,69,.13)';
+  ctx.fillRect(exit.x*TS+2,exit.y*TS+2,TS-4,TS-4);
+  ctx.strokeStyle=gotKeys>=5?'#5cdc8a':'#9a4040'; ctx.lineWidth=2;
+  ctx.strokeRect(exit.x*TS+3,exit.y*TS+3,TS-6,TS-6);
+  ctx.fillStyle=gotKeys>=5?'#5cdc8a':'#b55'; ctx.font='bold 8px monospace'; ctx.textAlign='center';
+  ctx.fillText(gotKeys>=5?'OPEN':'EXIT',exit.x*TS+TS/2,exit.y*TS+TS/2+3);
+
+  // Keys
+  for(const [kx,ky] of keys){
+    const cx=kx*TS+TS/2, cy=ky*TS+TS/2+Math.sin(t*4+kx)*1.5;
+    ctx.fillStyle='rgba(243,200,90,.16)'; ctx.beginPath(); ctx.arc(cx,cy,11,0,7); ctx.fill();
+    ctx.fillStyle='#f3c85a'; ctx.beginPath();
+    ctx.moveTo(cx,cy-6); ctx.lineTo(cx+5,cy); ctx.lineTo(cx,cy+6); ctx.lineTo(cx-5,cy); ctx.closePath(); ctx.fill();
+  }
+
+  // Eyes
+  for(const e of eyes){
+    const cx=e.x*TS+TS/2, cy=e.y*TS+TS/2;
+    const look=Math.atan2(py-cy,px-cx);
+    ctx.save(); ctx.translate(cx,cy);
+    ctx.fillStyle='rgba(240,236,225,'+(.2+.75*e.open)+')';
+    ctx.beginPath(); ctx.ellipse(0,0,10,4.5*e.open,0,0,7); ctx.fill();
+    ctx.fillStyle='#0b0b0d';
+    ctx.beginPath(); ctx.arc(Math.cos(look)*3.5,Math.sin(look)*2*e.open,2.6*e.open,0,7); ctx.fill();
+    ctx.restore();
+  }
+
+  // Hungry tiles
+  for(const c of chasers){
+    const cx=c.x*TS, cy=c.y*TS;
+    const dormant=c.sleep>0;
+    ctx.fillStyle=dormant?'rgba(90,35,40,.35)':'rgba(190,35,40,'+(.35+.2*Math.sin(t*6))+')';
+    ctx.fillRect(cx+2,cy+2,TS-4,TS-4);
+    ctx.strokeStyle=dormant?'#5a3035':'#e24545'; ctx.lineWidth=1.5;
+    ctx.strokeRect(cx+2.5,cy+2.5,TS-5,TS-5);
+    if(!dormant){
+      ctx.fillStyle='#f0d0d0'; ctx.font='bold 9px monospace'; ctx.textAlign='center';
+      ctx.fillText('v v',cx+TS/2,cy+TS/2+3);
+    }
+  }
+
+  // Survivors
+  for(const s of survs){
+    const cx=s.x*TS+TS/2, cy=s.y*TS+TS/2;
+    const glitch=s.fake&&Math.random()<.09;
+    ctx.fillStyle=glitch?'#e24545':s.fake?'#d8d0c4':'#a9c7d6';
+    ctx.beginPath(); ctx.arc(cx,cy-4,4.5,0,7); ctx.fill();
+    ctx.fillRect(cx-4,cy+1,8,9);
+    ctx.font='bold 7px monospace'; ctx.textAlign='center';
+    ctx.fillStyle=glitch?'#e24545':'#8f9baa';
+    ctx.fillText(s.name.slice(0,5),cx,cy+17);
+    if(s.lineT>0){
+      const lines=s.line.length>24?[s.line.slice(0,24),s.line.slice(24)]:[s.line];
+      ctx.fillStyle='rgba(8,10,14,.85)';
+      const bw=Math.min(110,Math.max(56,lines[0].length*4.6));
+      ctx.fillRect(cx-bw/2,cy-30,bw,lines.length*9+5);
+      ctx.fillStyle=s.fake?'#d99':'#dce4ee'; ctx.font='7px monospace';
+      lines.forEach((l,i)=>ctx.fillText(l,cx,cy-22+i*9));
+    }
+  }
+
+  // Player + flashlight cone
+  const ang=player.dir*Math.PI/2;
+  const grad=ctx.createRadialGradient(px,py,3,px,py,blackout>0?65:100);
+  grad.addColorStop(0,'rgba(255,244,210,.20)'); grad.addColorStop(1,'rgba(255,244,210,0)');
+  ctx.fillStyle=grad; ctx.beginPath(); ctx.moveTo(px,py);
+  ctx.arc(px,py,blackout>0?65:100,ang-0.65,ang+0.65); ctx.closePath(); ctx.fill();
+  ctx.fillStyle='#f2eee6';
+  ctx.beginPath(); ctx.arc(px,py-4,5,0,7); ctx.fill();
+  ctx.fillRect(px-5,py+1,10,11);
+  ctx.fillStyle='rgba(242,238,230,.25)';
+  ctx.beginPath(); ctx.arc(px,py,radius*TS,0,7); ctx.fill();
+
+  if(dim){ ctx.fillStyle=dim.tint; ctx.fillRect(0,0,W,W); }
+  if(blackout>0){ ctx.fillStyle='rgba(0,0,0,.35)'; ctx.fillRect(0,0,W,W); }
+  ctx.restore();
+}
+
+function loop(now){
+  const dt=Math.min(.05,(now-(loop.last||now))/1000); loop.last=now;
+  update(dt); draw(); requestAnimationFrame(loop);
+}
+
+// Input
+document.querySelectorAll('.pad').forEach(b=>{
+  const d=b.dataset.d;
+  const on=e=>{ e.preventDefault(); heldDir=d; b.classList.add('on'); moveCd=0; };
+  const off=e=>{ e.preventDefault(); if(heldDir===d) heldDir=null; b.classList.remove('on'); };
+  b.addEventListener('pointerdown',on); b.addEventListener('pointerup',off);
+  b.addEventListener('pointercancel',off); b.addEventListener('pointerleave',off);
+});
+document.addEventListener('keydown',e=>{
+  const map={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',w:'up',s:'down',a:'left',d:'right'};
+  const d=map[e.key]||map[e.key.toLowerCase()];
+  if(d){ e.preventDefault(); heldDir=d; moveCd=0; }
+});
+document.addEventListener('keyup',e=>{
+  const map={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',w:'up',s:'down',a:'left',d:'right'};
+  const d=map[e.key]||map[e.key.toLowerCase()];
+  if(d&&heldDir===d) heldDir=null;
+});
+let sw=null;
+cv.addEventListener('pointerdown',e=>{
+  if(e.pointerType==='mouse'&&e.button!==0) return;
+  try{ cv.setPointerCapture(e.pointerId); }catch(err){}
+  sw={x:e.clientX,y:e.clientY};
+});
+cv.addEventListener('pointermove',e=>{
+  if(!sw) return;
+  const dx=e.clientX-sw.x, dy=e.clientY-sw.y;
+  if(Math.max(Math.abs(dx),Math.abs(dy))>24){
+    heldDir=Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up');
+    if(moveCd<=0){ tryMove(heldDir); moveCd=.14; }
+    sw={x:e.clientX,y:e.clientY};
+  }
+});
+const endSwipe=()=>{ sw=null; heldDir=null; };
+cv.addEventListener('pointerup',endSwipe);
+cv.addEventListener('pointercancel',endSwipe);
+$('stage').addEventListener('contextmenu',e=>e.preventDefault());
+$('fs').onclick=goFull;
+$('mute').onclick=()=>{ mute=!mute; $('mute').textContent=mute?'SOUND OFF':'SOUND ON'; };
+startBtn.onclick=()=>{ if(mode==='ending'||mode==='dead'||mode==='title') startGame(); };
+
+// Title screen
+ovBody.innerHTML=
+  '<p>Trapped in an abandoned mall. At midnight the floor opens its eyes.</p>'+
+  '<p><em>5 KEYS → EMERGENCY EXIT → BEFORE SUNRISE</em></p>'+
+  '<p style="font-size:10px">Moving tiles hunt footsteps. Eyes see movement. '+
+  'Standing still calms them — but three survivors are walking with you, and only two stop when you do.</p>'+
+  '<p style="font-size:10px">The mall rearranges itself. Elevators lie. Nothing forgets.</p>'+
+  (mem.runs>0?'<p style="color:#e24545;font-size:10px;letter-spacing:.1em">THE MALL REMEMBERS: '+
+    mem.runs+' RUN'+(mem.runs>1?'S':'')+' · LAST: '+mem.lastCause+'</p>':'');
+
+if('serviceWorker' in navigator && (location.protocol==='https:'||location.hostname==='localhost')){
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+buildMap(1,1); player={x:1,y:1,rx:1,ry:1,dir:0,still:0,moves:0}; placeEntities();
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
